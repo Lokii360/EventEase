@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block title %}Expenses &amp; Categories – EventEase{% endblock %}
+{% block page_title %}Expenses &amp; Categories{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <!-- Left Column: Record Expense + Expense Categories -->
+    <div class="col-lg-4">
+        <!-- Record Expense Form -->
+        <div class="ee-card p-3 p-md-4 mb-3">
+            <h2 class="h6 fw-semibold mb-3"><i class="bi bi-plus-circle me-1 text-primary"></i> Record Expense</h2>
+            <form method="POST" action="{{ url_for('add_expense') }}" class="vstack gap-2">
+                <div>
+                    <label class="form-label small fw-medium">Event *</label>
+                    <select name="event_id" class="form-select form-select-sm" required>
+                        {% for ev in events %}
+                            <option value="{{ ev.id }}">{{ ev.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small fw-medium">Category *</label>
+                    <select name="category_id" class="form-select form-select-sm" required>
+                        {% for c in categories %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small fw-medium">Vendor (Optional)</label>
+                    <select name="vendor_id" class="form-select form-select-sm">
+                        <option value="">-- None / Direct Purchase --</option>
+                        {% for v in vendors %}
+                            <option value="{{ v.id }}">{{ v.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Amount ($) *</label>
+                        <input type="number" name="amount" step="0.01" min="0.01" class="form-control form-control-sm" placeholder="250.00" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Date *</label>
+                        <input type="date" name="expense_date" value="{{ today_iso }}" class="form-control form-control-sm" required>
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label small fw-medium">Description</label>
+                    <input type="text" name="description" class="form-control form-control-sm" placeholder="e.g., Catering deposit">
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm mt-2">Save Expense</button>
+            </form>
+        </div>
+
+        <!-- Expense Categories Management -->
+        <div class="ee-card p-3 p-md-4">
+            <h2 class="h6 fw-semibold mb-3"><i class="bi bi-tags me-1 text-primary"></i> Expense Categories</h2>
+            <form method="POST" action="{{ url_for('add_category') }}" class="d-flex gap-2 mb-3">
+                <input type="text" name="name" class="form-control form-control-sm" placeholder="New category name" required>
+                <input type="color" name="color" value="#6366f1" class="form-control form-control-color form-control-sm" title="Pick badge color">
+                <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">Add</button>
+            </form>
+
+            <div class="vstack gap-2">
+                {% for c in categories %}
+                    <div class="d-flex justify-content-between align-items-center p-2 border rounded-3 small">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="ee-color-dot" style="background: {{ c.color }}"></span>
+                            <span class="fw-medium text-truncate">{{ c.name }}</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="text-muted">${{ "{:,.0f}".format(c.total_amount) }}</span>
+                            {% if c.expense_count == 0 %}
+                                <form method="POST" action="{{ url_for('delete_category', category_id=c.id) }}" onsubmit="return confirm('Delete category {{ c.name }}?');">
+                                    <button type="submit" class="btn btn-link btn-sm text-danger p-0" title="Delete unused category">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </form>
+                            {% else %}
+                                <span class="badge text-bg-light border" title="{{ c.expense_count }} expenses">{{ c.expense_count }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Expenses Ledger -->
+    <div class="col-lg-8">
+        <div class="ee-card p-3 p-md-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h6 fw-semibold mb-0">Expense Ledger</h2>
+                    <small class="text-muted">Filtered total: <strong>${{ "{:,.2f}".format(total_filtered) }}</strong></small>
+                </div>
+                <form method="GET" action="{{ url_for('expenses_view') }}" class="d-flex flex-wrap gap-2">
+                    <select name="event_id" class="form-select form-select-sm" style="width: auto;">
+                        <option value="">All Events</option>
+                        {% for ev in events %}
+                            <option value="{{ ev.id }}" {% if filters.event_id == ev.id|string %}selected{% endif %}>{{ ev.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="category_id" class="form-select form-select-sm" style="width: auto;">
+                        <option value="">All Categories</option>
+                        {% for c in categories %}
+                            <option value="{{ c.id }}" {% if filters.category_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-outline-primary">Apply</button>
+                    <a href="{{ url_for('expenses_view') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                </form>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Event</th>
+                            <th>Category</th>
+                            <th>Vendor</th>
+                            <th>Description</th>
+                            <th class="text-end">Amount</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ex in expenses %}
+                            <tr>
+                                <td class="text-nowrap">{{ ex.expense_date }}</td>
+                                <td>
+                                    <a href="{{ url_for('event_detail', event_id=ex.event_id, tab='expenses') }}" class="text-decoration-none fw-medium">
+                                        {{ ex.event_name }}
+                                    </a>
+                                </td>
+                                <td class="text-nowrap">
+                                    <span class="ee-color-dot me-1" style="background: {{ ex.category_color }}"></span>
+                                    {{ ex.category_name }}
+                                </td>
+                                <td>{{ ex.vendor_name or '-' }}</td>
+                                <td>{{ ex.description or '-' }}</td>
+                                <td class="text-end fw-semibold">${{ "{:,.2f}".format(ex.amount) }}</td>
+                                <td class="text-end">
+                                    <form method="POST" action="{{ url_for('delete_expense', expense_id=ex.id) }}" onsubmit="return confirm('Delete this expense?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="7" class="text-center text-muted py-4">No expenses match your filter.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

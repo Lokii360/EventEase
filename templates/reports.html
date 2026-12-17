@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+
+{% block title %}Financial Reports – EventEase{% endblock %}
+{% block page_title %}Event-wise Financial Reports{% endblock %}
+
+{% block topbar_actions %}
+{% if selected_event %}
+    <a href="{{ url_for('export_report_csv', event_id=selected_event.id) }}" class="btn btn-success btn-sm">
+        <i class="bi bi-file-earmark-spreadsheet me-1"></i> Download Event CSV
+    </a>
+{% endif %}
+<a href="{{ url_for('export_report_csv') }}" class="btn btn-outline-success btn-sm">
+    <i class="bi bi-download me-1"></i> Download All Events CSV
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Event Selector -->
+<div class="ee-card p-3 p-md-4 mb-4">
+    <form method="GET" action="{{ url_for('reports_view') }}" class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label class="form-label small fw-medium text-muted">Select Report Scope</label>
+            <select name="event_id" class="form-select" onchange="this.form.submit()">
+                <option value="">All Events (Portfolio Summary)</option>
+                {% for ev in all_events %}
+                    <option value="{{ ev.id }}" {% if selected_event and selected_event.id == ev.id %}selected{% endif %}>
+                        {{ ev.name }} ({{ ev.event_date }})
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
+            {% if selected_event %}
+                <a href="{{ url_for('export_report_csv', event_id=selected_event.id) }}" class="btn btn-success">
+                    <i class="bi bi-download me-1"></i> Export {{ selected_event.name }} CSV
+                </a>
+            {% else %}
+                <a href="{{ url_for('export_report_csv') }}" class="btn btn-success">
+                    <i class="bi bi-download me-1"></i> Export Full Portfolio CSV
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+{% if selected_event %}
+    <!-- Single Event Financial Report -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="ee-card p-3 h-100">
+                <div class="small text-muted">Allocated Budget</div>
+                <div class="fs-4 fw-bold mt-1">${{ "{:,.2f}".format(selected_event.budget) }}</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="ee-card p-3 h-100">
+                <div class="small text-muted">Total Spent</div>
+                <div class="fs-4 fw-bold mt-1">${{ "{:,.2f}".format(selected_event.spent) }}</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="ee-card p-3 h-100">
+                <div class="small text-muted">Remaining / Variance</div>
+                <div class="fs-4 fw-bold mt-1 {% if selected_event.remaining < 0 %}text-danger{% else %}text-success{% endif %}">
+                    ${{ "{:,.2f}".format(selected_event.remaining) }}
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="ee-card p-3 h-100">
+                <div class="small text-muted">Budget Utilization</div>
+                <div class="fs-4 fw-bold mt-1">{{ selected_event.utilization }}%</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-5">
+            <div class="ee-card p-3 p-md-4 h-100">
+                <h2 class="h6 fw-semibold mb-3">Category Breakdown</h2>
+                {% if event_categories %}
+                    <div class="ee-chart-wrap mb-3">
+                        <canvas id="reportChart"></canvas>
+                    </div>
+                    <ul class="list-group list-group-flush small">
+                        {% for c in event_categories %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <span>
+                                    <span class="ee-color-dot me-1" style="background: {{ c.color }}"></span>
+                                    {{ c.name }} ({{ c.count }})
+                                </span>
+                                <strong>${{ "{:,.2f}".format(c.total) }}</strong>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted small mb-0">No expenses recorded for this event yet.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="ee-card p-3 p-md-4 mb-3">
+                <h2 class="h6 fw-semibold mb-3">Vendor Commitments vs. Paid</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Vendor</th>
+                                <th>Service</th>
+                                <th class="text-end">Agreed Cost</th>
+                                <th class="text-end">Paid So Far</th>
+                                <th class="text-end">Balance Due</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in event_vendors %}
+                                <tr>
+                                    <td class="fw-medium">{{ v.name }}</td>
+                                    <td>{{ v.service_type }}</td>
+                                    <td class="text-end">${{ "{:,.2f}".format(v.agreed_cost) }}</td>
+                                    <td class="text-end text-success">${{ "{:,.2f}".format(v.paid_amount) }}</td>
+                                    <td class="text-end">${{ "{:,.2f}".format(v.agreed_cost - v.paid_amount) }}</td>
+                                </tr>
+                            {% else %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">No vendors assigned to this event.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="ee-card p-3 p-md-4">
+                <h2 class="h6 fw-semibold mb-3">Itemized Expense Statement</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Category</th>
+                                <th>Vendor</th>
+                                <th>Description</th>
+                                <th class="text-end">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ex in event_expenses %}
+                                <tr>
+                                    <td>{{ ex.expense_date }}</td>
+                                    <td>{{ ex.category_name }}</td>
+                                    <td>{{ ex.vendor_name or '-' }}</td>
+                                    <td>{{ ex.description or '-' }}</td>
+                                    <td class="text-end fw-semibold">${{ "{:,.2f}".format(ex.amount) }}</td>
+                                </tr>
+                            {% else %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">No itemized expenses recorded.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    <!-- Portfolio Summary Report -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-5">
+            <div class="ee-card p-3 p-md-4 h-100">
+                <h2 class="h6 fw-semibold mb-3">Portfolio Totals</h2>
+                <div class="vstack gap-2 small">
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Total Events</span>
+                        <strong>{{ all_events|length }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Combined Budget</span>
+                        <strong>${{ "{:,.2f}".format(portfolio.budget) }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Combined Spent</span>
+                        <strong>${{ "{:,.2f}".format(portfolio.spent) }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Remaining Balance</span>
+                        <strong class="{% if portfolio.remaining < 0 %}text-danger{% else %}text-success{% endif %}">
+                            ${{ "{:,.2f}".format(portfolio.remaining) }}
+                        </strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2">
+                        <span class="text-muted">Overall Utilization</span>
+                        <strong>{{ portfolio.utilization }}%</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="ee-card p-3 p-md-4 h-100">
+                <h2 class="h6 fw-semibold mb-3">Budget vs. Spending Across Events</h2>
+                <div class="ee-chart-wrap">
+                    <canvas id="reportChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="ee-card p-3 p-md-4">
+        <h2 class="h6 fw-semibold mb-3">Event-wise Financial Summary</h2>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Event Name</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th class="text-end">Budget</th>
+                        <th class="text-end">Spent</th>
+                        <th class="text-end">Remaining</th>
+                        <th class="text-end">Utilization</th>
+                        <th class="text-end">Report / CSV</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ev in all_events %}
+                        <tr>
+                            <td class="fw-semibold">{{ ev.name }}</td>
+                            <td>{{ ev.event_date }}</td>
+                            <td><span class="badge text-bg-light border">{{ ev.status }}</span></td>
+                            <td class="text-end">${{ "{:,.2f}".format(ev.budget) }}</td>
+                            <td class="text-end">${{ "{:,.2f}".format(ev.spent) }}</td>
+                            <td class="text-end fw-semibold {% if ev.remaining < 0 %}text-danger{% else %}text-success{% endif %}">
+                                ${{ "{:,.2f}".format(ev.remaining) }}
+                            </td>
+                            <td class="text-end">{{ ev.utilization }}%</td>
+                            <td class="text-end text-nowrap">
+                                <a href="{{ url_for('reports_view', event_id=ev.id) }}" class="btn btn-sm btn-outline-primary">View</a>
+                                <a href="{{ url_for('export_report_csv', event_id=ev.id) }}" class="btn btn-sm btn-outline-success">
+                                    <i class="bi bi-download"></i> CSV
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const payload = {{ chart_payload | tojson }};
+    if (!payload.labels.length) return;
+    if (payload.is_single) {
+        EventEaseCharts.renderCategoryDoughnut("reportChart", payload.labels, payload.values, payload.colors);
+    } else {
+        EventEaseCharts.renderBudgetVsSpentBar("reportChart", payload.labels, payload.budgets, payload.values);
+    }
+});
+</script>
+{% endblock %}

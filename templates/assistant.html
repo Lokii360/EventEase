@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}AI Assistant – EventEase{% endblock %}
+{% block page_title %}AI Event &amp; Budget Assistant{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="ee-card p-3 p-md-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h6 fw-semibold mb-0">
+                        <i class="bi bi-stars text-primary me-1"></i> Ask About Your Events, Guests &amp; Budgets
+                    </h2>
+                    <small class="text-muted">Answers directly from your live SQLite database</small>
+                </div>
+                {% if gemini_enabled %}
+                    <span class="badge text-bg-success"><i class="bi bi-lightning-charge me-1"></i>Gemini API Enabled</span>
+                {% else %}
+                    <span class="badge text-bg-secondary"><i class="bi bi-database me-1"></i>Built-in Smart SQL Engine</span>
+                {% endif %}
+            </div>
+
+            <!-- Chat Window -->
+            <div class="ee-chat-box mb-3" id="aiChatBox">
+                <div class="ee-msg ee-msg-ai">
+                    <div class="fw-semibold small text-primary mb-1">EventEase Assistant</div>
+                    <p class="mb-2">
+                        Hello! I can answer questions about your budgets, overspending risks, guest RSVPs,
+                        pending or overdue tasks, vendors, and category expenses using your live EventEase database.
+                    </p>
+                    <p class="mb-0 small text-muted">Click any suggested question on the right or type your own below.</p>
+                </div>
+            </div>
+
+            <!-- Input Form -->
+            <form id="aiChatForm" class="d-flex gap-2">
+                <input type="text" id="aiQuestionInput" class="form-control"
+                       placeholder="Ask e.g. 'Which event is over budget?' or 'How many guests are confirmed for Wedding?'"
+                       autocomplete="off" required>
+                <button type="submit" id="aiSendBtn" class="btn btn-primary px-4">
+                    <i class="bi bi-send me-1"></i> Ask
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="ee-card p-3 p-md-4 mb-3">
+            <h2 class="h6 fw-semibold mb-3">Quick Questions</h2>
+            <div class="d-grid gap-2">
+                {% set suggestions = [
+                    "Which event is over budget?",
+                    "Show total budget vs spent across all events",
+                    "Which expense category has the highest spending?",
+                    "What tasks are overdue or pending?",
+                    "How many guests are confirmed for Elena & Marcus Wedding Reception?",
+                    "List all vendors and their agreed costs",
+                    "Give me a summary of TechPulse Annual Summit 2027"
+                ] %}
+                {% for q in suggestions %}
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-start js-ai-prompt" data-prompt="{{ q }}">
+                        <i class="bi bi-chat-left-text me-1 text-primary"></i> {{ q }}
+                    </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="ee-card p-3 p-md-4">
+            <h2 class="h6 fw-semibold mb-2">Optional Gemini API Setup</h2>
+            <p class="small text-muted mb-2">
+                EventEase works 100% out of the box with its built-in Smart SQL Engine. To also enable LLM reasoning via Google Gemini:
+            </p>
+            <ol class="small text-muted ps-3 mb-0">
+                <li>Copy <code>.env.example</code> to <code>.env</code></li>
+                <li>Set <code>GEMINI_API_KEY=your_key</code></li>
+                <li>Restart <code>python app.py</code></li>
+            </ol>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const chatBox = document.getElementById("aiChatBox");
+    const chatForm = document.getElementById("aiChatForm");
+    const inputEl = document.getElementById("aiQuestionInput");
+    const sendBtn = document.getElementById("aiSendBtn");
+
+    function escapeHtml(str) {
+        return str
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
+
+    function formatMarkdownLite(text) {
+        const lines = escapeHtml(text).split(/\r?\n/);
+        let html = "";
+        let inList = false;
+
+        for (const rawLine of lines) {
+            let line = rawLine
+                .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+                .replace(/\*(.+?)\*/g, "<em>$1</em>");
+
+            if (line.trim().startsWith("- ")) {
+                if (!inList) {
+                    html += "<ul>";
+                    inList = true;
+                }
+                html += `<li>${line.trim().slice(2)}</li>`;
+            } else {
+                if (inList) {
+                    html += "</ul>";
+                    inList = false;
+                }
+                if (line.trim() !== "") {
+                    html += `<p class="mb-2">${line}</p>`;
+                }
+            }
+        }
+        if (inList) html += "</ul>";
+        return html || "<p class='mb-0'>No response.</p>";
+    }
+
+    function appendMessage(role, content, engine = "") {
+        const div = document.createElement("div");
+        div.className = role === "user" ? "ee-msg ee-msg-user" : "ee-msg ee-msg-ai";
+        if (role === "user") {
+            div.textContent = content;
+        } else {
+            const meta = engine
+                ? `<div class="d-flex justify-content-between align-items-center mb-1"><span class="fw-semibold small text-primary">EventEase Assistant</span><span class="badge text-bg-light border text-muted" style="font-size:0.68rem;">${escapeHtml(engine)}</span></div>`
+                : `<div class="fw-semibold small text-primary mb-1">EventEase Assistant</div>`;
+            div.innerHTML = meta + formatMarkdownLite(content);
+        }
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function submitQuestion(question) {
+        if (!question.trim()) return;
+        appendMessage("user", question);
+        inputEl.value = "";
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Thinking';
+
+        try {
+            const resp = await fetch("{{ url_for('assistant_api') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                appendMessage("ai", data.error || "Unable to process your question.");
+            } else {
+                appendMessage("ai", data.answer, data.engine);
+            }
+        } catch (err) {
+            appendMessage("ai", "Network error while contacting the assistant endpoint.");
+        } finally {
+            sendBtn.disabled = false;
+            sendBtn.innerHTML = '<i class="bi bi-send me-1"></i> Ask';
+            inputEl.focus();
+        }
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submitQuestion(inputEl.value);
+    });
+
+    document.querySelectorAll(".js-ai-prompt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            submitQuestion(btn.dataset.prompt || btn.textContent);
+        });
+    });
+});
+</script>
+{% endblock %}

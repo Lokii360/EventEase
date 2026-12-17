@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}EventEase – Personal Event & Budget Manager{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+<div class="ee-sidebar-backdrop" id="eeSidebarBackdrop"></div>
+
+<div class="ee-wrapper">
+    <!-- Sidebar -->
+    <aside class="ee-sidebar" id="eeSidebar">
+        <a href="{{ url_for('dashboard') }}" class="ee-brand">
+            <div class="ee-brand-icon">
+                <i class="bi bi-calendar2-heart-fill"></i>
+            </div>
+            <div>
+                <div class="fw-bold fs-5 lh-1">EventEase</div>
+                <small class="text-secondary">Events &amp; Budgets</small>
+            </div>
+        </a>
+
+        <nav class="ee-nav">
+            <div class="ee-nav-section">Workspace</div>
+            <ul class="nav flex-column">
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}"
+                       href="{{ url_for('dashboard') }}">
+                        <i class="bi bi-speedometer2"></i> Dashboard
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint in ['events_list', 'event_detail'] %}active{% endif %}"
+                       href="{{ url_for('events_list') }}">
+                        <i class="bi bi-calendar-event"></i> Events
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint == 'budgets_view' %}active{% endif %}"
+                       href="{{ url_for('budgets_view') }}">
+                        <i class="bi bi-pie-chart"></i> Budget Monitor
+                    </a>
+                </li>
+            </ul>
+
+            <div class="ee-nav-section">Operations</div>
+            <ul class="nav flex-column">
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint == 'expenses_view' %}active{% endif %}"
+                       href="{{ url_for('expenses_view') }}">
+                        <i class="bi bi-receipt"></i> Expenses &amp; Categories
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint == 'vendors_view' %}active{% endif %}"
+                       href="{{ url_for('vendors_view') }}">
+                        <i class="bi bi-shop"></i> Vendors
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint == 'reports_view' %}active{% endif %}"
+                       href="{{ url_for('reports_view') }}">
+                        <i class="bi bi-file-earmark-bar-graph"></i> Financial Reports
+                    </a>
+                </li>
+            </ul>
+
+            <div class="ee-nav-section">Intelligence</div>
+            <ul class="nav flex-column">
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint == 'assistant_view' %}active{% endif %}"
+                       href="{{ url_for('assistant_view') }}">
+                        <i class="bi bi-stars"></i> AI Assistant
+                        <span class="badge rounded-pill text-bg-primary ms-auto" style="font-size: 0.65rem;">AI</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+
+        <div class="ee-sidebar-footer">
+            <div class="d-flex align-items-center justify-content-between">
+                <span class="text-secondary">AI Engine</span>
+                {% if gemini_enabled %}
+                    <span class="badge text-bg-success">Gemini Active</span>
+                {% else %}
+                    <span class="badge text-bg-secondary">Smart SQL</span>
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="ee-main">
+        <header class="ee-topbar d-flex align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-outline-secondary btn-sm d-lg-none" id="eeSidebarToggle" type="button" aria-label="Toggle Menu">
+                    <i class="bi bi-list fs-5"></i>
+                </button>
+                <h1 class="h5 mb-0 fw-semibold">{% block page_title %}Dashboard{% endblock %}</h1>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                {% block topbar_actions %}
+                <a href="{{ url_for('assistant_view') }}" class="btn btn-outline-primary btn-sm d-none d-sm-inline-flex align-items-center gap-1">
+                    <i class="bi bi-stars"></i> Ask AI
+                </a>
+                <a href="{{ url_for('events_list') }}#newEventModal" data-bs-toggle="modal" data-bs-target="#globalCreateEventModal"
+                   class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-plus-lg"></i> New Event
+                </a>
+                {% endblock %}
+            </div>
+        </header>
+
+        <main class="ee-content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="mb-3">
+                        {% for category, msg in messages %}
+                            <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+                                {{ msg }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<!-- Global Create Event Modal -->
+<div class="modal fade" id="globalCreateEventModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="POST" action="{{ url_for('create_event') }}">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-semibold"><i class="bi bi-calendar-plus me-2 text-primary"></i>Create New Event</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label fw-medium">Event Name *</label>
+                            <input type="text" name="name" class="form-control" placeholder="e.g., Spring Garden Gala" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-medium">Status</label>
+                            <select name="status" class="form-select">
+                                {% for st in event_statuses %}
+                                    <option value="{{ st }}" {% if st == 'Planning' %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-medium">Event Date *</label>
+                            <input type="date" name="event_date" class="form-control" value="{{ today_iso }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-medium">Location *</label>
+                            <input type="text" name="location" class="form-control" placeholder="Venue or City" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-medium">Target Budget ($)</label>
+                            <input type="number" name="budget" step="0.01" min="0" class="form-control" placeholder="5000.00" value="0">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">Description</label>
+                            <textarea name="description" rows="3" class="form-control" placeholder="Key notes, theme, or goals for this event..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Event</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

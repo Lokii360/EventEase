@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard – EventEase{% endblock %}
+{% block page_title %}Overview Dashboard{% endblock %}
+
+{% block content %}
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="ee-card ee-kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-muted small fw-medium">Total Events</div>
+                    <div class="fs-3 fw-bold mt-1">{{ events|length }}</div>
+                    <div class="small text-secondary mt-1">
+                        {{ guest_totals.confirmed or 0 }} / {{ guest_totals.total or 0 }} guests confirmed
+                    </div>
+                </div>
+                <div class="ee-kpi-icon bg-primary-subtle text-primary">
+                    <i class="bi bi-calendar2-check"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="ee-card ee-kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-muted small fw-medium">Total Budget</div>
+                    <div class="fs-3 fw-bold mt-1">${{ "{:,.2f}".format(portfolio.budget) }}</div>
+                    <div class="small text-secondary mt-1">Allocated across events</div>
+                </div>
+                <div class="ee-kpi-icon bg-info-subtle text-info">
+                    <i class="bi bi-wallet2"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="ee-card ee-kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-muted small fw-medium">Total Spent</div>
+                    <div class="fs-3 fw-bold mt-1">${{ "{:,.2f}".format(portfolio.spent) }}</div>
+                    <div class="small text-secondary mt-1">{{ portfolio.utilization }}% of total budget</div>
+                </div>
+                <div class="ee-kpi-icon bg-warning-subtle text-warning">
+                    <i class="bi bi-cash-stack"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="ee-card ee-kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-muted small fw-medium">Remaining Budget</div>
+                    <div class="fs-3 fw-bold mt-1 {% if portfolio.remaining < 0 %}text-danger{% else %}text-success{% endif %}">
+                        ${{ "{:,.2f}".format(portfolio.remaining) }}
+                    </div>
+                    <div class="small text-secondary mt-1">{{ pending_tasks|length }} urgent tasks pending</div>
+                </div>
+                <div class="ee-kpi-icon bg-success-subtle text-success">
+                    <i class="bi bi-piggy-bank"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h2 class="h6 fw-semibold mb-0">Budget vs. Actual Spending</h2>
+                    <small class="text-muted">Red bars indicate events exceeding budget</small>
+                </div>
+                <a href="{{ url_for('budgets_view') }}" class="btn btn-sm btn-outline-secondary">Monitor All</a>
+            </div>
+            <div class="ee-chart-wrap">
+                <canvas id="dashBudgetBarChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h2 class="h6 fw-semibold mb-0">Spending by Category</h2>
+                    <small class="text-muted">Portfolio expense distribution</small>
+                </div>
+                <a href="{{ url_for('expenses_view') }}" class="btn btn-sm btn-outline-secondary">Expenses</a>
+            </div>
+            <div class="ee-chart-wrap">
+                <canvas id="dashCategoryDoughnut"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Events Progress & Tasks -->
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-semibold mb-0">Event Budget Utilization</h2>
+                <a href="{{ url_for('events_list') }}" class="btn btn-sm btn-link text-decoration-none">View All Events &rarr;</a>
+            </div>
+            <div class="vstack gap-3">
+                {% for ev in events %}
+                    <div class="p-3 border rounded-3 bg-light-subtle">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                            <a href="{{ url_for('event_detail', event_id=ev.id) }}" class="fw-semibold text-decoration-none text-dark">
+                                {{ ev.name }}
+                            </a>
+                            <span class="badge text-bg-light border">{{ ev.status }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between small text-muted mb-2">
+                            <span><i class="bi bi-calendar3 me-1"></i>{{ ev.event_date }} &bull; {{ ev.location }}</span>
+                            <span class="fw-medium {% if ev.remaining < 0 %}text-danger{% endif %}">
+                                ${{ "{:,.2f}".format(ev.spent) }} / ${{ "{:,.2f}".format(ev.budget) }} ({{ ev.utilization }}%)
+                            </span>
+                        </div>
+                        <div class="progress progress-thin">
+                            <div class="progress-bar {{ ev.bar_class }}" style="width: {{ ev.bar_width }}%"></div>
+                        </div>
+                    </div>
+                {% else %}
+                    <p class="text-muted mb-0">No events yet. Click <strong>New Event</strong> to get started.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="ee-card p-3 p-md-4 mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-semibold mb-0">Upcoming &amp; Overdue Tasks</h2>
+                <span class="badge text-bg-secondary">{{ pending_tasks|length }}</span>
+            </div>
+            <div class="vstack gap-2">
+                {% for t in pending_tasks %}
+                    <div class="d-flex align-items-center gap-2 p-2 border rounded-3" data-task-row>
+                        <form method="POST" action="{{ url_for('toggle_task', task_id=t.id) }}" class="js-task-toggle-form">
+                            <input type="hidden" name="next" value="dashboard">
+                            <button type="submit" class="btn btn-link p-0 border-0 lh-1" title="Toggle completion">
+                                <i class="bi bi-circle text-secondary fs-5"></i>
+                            </button>
+                        </form>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="fw-medium small text-truncate" data-task-title>{{ t.title }}</div>
+                            <div class="text-muted" style="font-size: 0.78rem;">
+                                <a href="{{ url_for('event_detail', event_id=t.event_id, tab='tasks') }}" class="text-decoration-none">
+                                    {{ t.event_name }}
+                                </a>
+                                {% if t.due_date %}
+                                    &bull;
+                                    <span class="{% if t.due_date < today_iso %}text-danger fw-semibold{% endif %}">
+                                        Due {{ t.due_date }}{% if t.due_date < today_iso %} (Overdue){% endif %}
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% else %}
+                    <p class="text-muted small mb-0">All tasks are complete!</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="ee-card p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-semibold mb-0">Recent Expenses</h2>
+                <a href="{{ url_for('expenses_view') }}" class="small text-decoration-none">All &rarr;</a>
+            </div>
+            <div class="vstack gap-2">
+                {% for ex in recent_expenses %}
+                    <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                        <div class="min-w-0 pe-2">
+                            <div class="small fw-medium text-truncate">
+                                <span class="ee-color-dot me-1" style="background: {{ ex.category_color }}"></span>
+                                {{ ex.description or ex.category_name }}
+                            </div>
+                            <div class="text-muted" style="font-size: 0.76rem;">
+                                {{ ex.event_name }} &bull; {{ ex.expense_date }}
+                            </div>
+                        </div>
+                        <span class="fw-semibold small">${{ "{:,.2f}".format(ex.amount) }}</span>
+                    </div>
+                {% else %}
+                    <p class="text-muted small mb-0">No expenses recorded yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const eventChart = {{ chart_events | tojson }};
+    const catChart = {{ chart_categories | tojson }};
+    EventEaseCharts.renderBudgetVsSpentBar(
+        "dashBudgetBarChart",
+        eventChart.labels,
+        eventChart.budgets,
+        eventChart.spent
+    );
+    EventEaseCharts.renderCategoryDoughnut(
+        "dashCategoryDoughnut",
+        catChart.labels,
+        catChart.values,
+        catChart.colors
+    );
+});
+</script>
+{% endblock %}

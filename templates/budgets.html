@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block title %}Budget Monitor – EventEase{% endblock %}
+{% block page_title %}Budget Setup &amp; Utilization Monitor{% endblock %}
+
+{% block content %}
+<!-- Portfolio Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <div class="text-muted small fw-medium">Total Allocated Budget</div>
+            <div class="fs-3 fw-bold mt-1">${{ "{:,.2f}".format(portfolio.budget) }}</div>
+            <div class="small text-secondary mt-1">Across {{ events|length }} event{{ 's' if events|length != 1 else '' }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <div class="text-muted small fw-medium">Total Spent</div>
+            <div class="fs-3 fw-bold mt-1">${{ "{:,.2f}".format(portfolio.spent) }}</div>
+            <div class="progress progress-thin mt-2">
+                <div class="progress-bar {{ portfolio.bar_class }}" style="width: {{ portfolio.bar_width }}%"></div>
+            </div>
+            <div class="small text-secondary mt-1">{{ portfolio.utilization }}% overall utilization</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <div class="text-muted small fw-medium">Remaining Balance</div>
+            <div class="fs-3 fw-bold mt-1 {% if portfolio.remaining < 0 %}text-danger{% else %}text-success{% endif %}">
+                ${{ "{:,.2f}".format(portfolio.remaining) }}
+            </div>
+            <div class="small text-secondary mt-1">Status: <strong>{{ portfolio.status_label }}</strong></div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart.js Visual Breakdown -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-semibold mb-3">Budget vs. Actual Spent per Event</h2>
+            <div class="ee-chart-wrap">
+                <canvas id="budgetCompareChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="ee-card p-3 p-md-4 h-100">
+            <h2 class="h6 fw-semibold mb-3">Category Share of Spending</h2>
+            <div class="ee-chart-wrap">
+                <canvas id="budgetCategoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Per-Event Budget Management & Progress Bars -->
+<div class="ee-card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-semibold mb-0">Event-by-Event Budget Control</h2>
+        <span class="small text-muted">Update any event budget inline</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light small">
+                <tr>
+                    <th>Event</th>
+                    <th style="min-width: 240px;">Utilization Progress</th>
+                    <th class="text-end">Budget</th>
+                    <th class="text-end">Spent</th>
+                    <th class="text-end">Remaining</th>
+                    <th style="width: 230px;">Update Budget</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ev in events %}
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('event_detail', event_id=ev.id) }}" class="fw-semibold text-decoration-none text-dark">
+                                {{ ev.name }}
+                            </a>
+                            <div class="small text-muted">{{ ev.event_date }} &bull; {{ ev.status }}</div>
+                        </td>
+                        <td>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="badge {% if ev.remaining < 0 %}text-bg-danger{% elif ev.utilization >= 75 %}text-bg-warning{% else %}text-bg-success{% endif %}">
+                                    {{ ev.status_label }}
+                                </span>
+                                <span class="fw-semibold">{{ ev.utilization }}%</span>
+                            </div>
+                            <div class="progress progress-thin">
+                                <div class="progress-bar {{ ev.bar_class }}" style="width: {{ ev.bar_width }}%"></div>
+                            </div>
+                        </td>
+                        <td class="text-end fw-medium">${{ "{:,.2f}".format(ev.budget) }}</td>
+                        <td class="text-end">${{ "{:,.2f}".format(ev.spent) }}</td>
+                        <td class="text-end fw-semibold {% if ev.remaining < 0 %}text-danger{% else %}text-success{% endif %}">
+                            ${{ "{:,.2f}".format(ev.remaining) }}
+                        </td>
+                        <td>
+                            <form method="POST" action="{{ url_for('set_event_budget', event_id=ev.id) }}" class="d-flex gap-1">
+                                <input type="hidden" name="next" value="budgets">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" name="budget" step="0.01" min="0" value="{{ ev.budget }}" class="form-control" required>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="6" class="text-center text-muted py-4">No events found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const data = {{ chart_data | tojson }};
+    EventEaseCharts.renderBudgetVsSpentBar(
+        "budgetCompareChart",
+        data.event_labels,
+        data.event_budgets,
+        data.event_spent
+    );
+    EventEaseCharts.renderCategoryDoughnut(
+        "budgetCategoryChart",
+        data.cat_labels,
+        data.cat_values,
+        data.cat_colors
+    );
+});
+</script>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Events – EventEase{% endblock %}
+{% block page_title %}Events Directory{% endblock %}
+
+{% block content %}
+<!-- Search & Filter Bar -->
+<div class="ee-card p-3 p-md-4 mb-4">
+    <form method="GET" action="{{ url_for('events_list') }}" class="row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small fw-medium text-muted">Search Name or Location</label>
+            <div class="input-group">
+                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" name="q" value="{{ filters.q }}" class="form-control"
+                       placeholder="e.g., Wedding, Austin, Summit...">
+            </div>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-medium text-muted">Status</label>
+            <select name="status" class="form-select">
+                <option value="All" {% if filters.status == 'All' or not filters.status %}selected{% endif %}>All Statuses</option>
+                {% for st in event_statuses %}
+                    <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-medium text-muted">Date From</label>
+            <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-medium text-muted">Date To</label>
+            <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control">
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+            <a href="{{ url_for('events_list') }}" class="btn btn-outline-secondary" title="Reset Filters">
+                <i class="bi bi-arrow-counterclockwise"></i>
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Results Header -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="text-muted small">
+        Showing <strong>{{ events|length }}</strong> event{{ 's' if events|length != 1 else '' }}
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#globalCreateEventModal">
+        <i class="bi bi-plus-lg me-1"></i> Create Event
+    </button>
+</div>
+
+<!-- Events Grid -->
+<div class="row g-3">
+    {% for ev in events %}
+        <div class="col-md-6 col-xl-4">
+            <div class="ee-card p-3 p-md-4 h-100 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <h2 class="h6 fw-bold mb-0">
+                        <a href="{{ url_for('event_detail', event_id=ev.id) }}" class="text-decoration-none text-dark">
+                            {{ ev.name }}
+                        </a>
+                    </h2>
+                    {% set badge_map = {
+                        'Draft': 'secondary',
+                        'Planning': 'primary',
+                        'Confirmed': 'success',
+                        'Completed': 'info',
+                        'Cancelled': 'danger'
+                    } %}
+                    <span class="badge text-bg-{{ badge_map.get(ev.status, 'secondary') }}">{{ ev.status }}</span>
+                </div>
+
+                <div class="small text-muted mb-2">
+                    <div><i class="bi bi-calendar3 me-1"></i>{{ ev.event_date }}</div>
+                    <div><i class="bi bi-geo-alt me-1"></i>{{ ev.location }}</div>
+                </div>
+
+                <p class="small text-secondary flex-grow-1 mb-3">
+                    {{ ev.description[:120] }}{% if ev.description|length > 120 %}...{% endif %}
+                </p>
+
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="text-muted">Budget Used</span>
+                        <span class="fw-semibold {% if ev.remaining < 0 %}text-danger{% endif %}">
+                            ${{ "{:,.0f}".format(ev.spent) }} / ${{ "{:,.0f}".format(ev.budget) }} ({{ ev.utilization }}%)
+                        </span>
+                    </div>
+                    <div class="progress progress-thin">
+                        <div class="progress-bar {{ ev.bar_class }}" style="width: {{ ev.bar_width }}%"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top small text-muted">
+                    <span><i class="bi bi-people me-1"></i>{{ ev.confirmed_guests }}/{{ ev.guest_count }} RSVP</span>
+                    <span><i class="bi bi-check2-square me-1"></i>{{ ev.pending_tasks }} pending</span>
+                    <a href="{{ url_for('event_detail', event_id=ev.id) }}" class="btn btn-sm btn-outline-primary">
+                        Manage &rarr;
+                    </a>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="col-12">
+            <div class="ee-card p-5 text-center">
+                <i class="bi bi-calendar-x fs-1 text-muted d-block mb-2"></i>
+                <h3 class="h6 fw-semibold">No matching events found</h3>
+                <p class="text-muted small mb-3">Try adjusting your search keywords, status, or date filters.</p>
+                <a href="{{ url_for('events_list') }}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

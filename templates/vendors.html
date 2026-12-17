@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}Vendors – EventEase{% endblock %}
+{% block page_title %}Vendors Directory{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <!-- Add Vendor Form -->
+    <div class="col-lg-4">
+        <div class="ee-card p-3 p-md-4">
+            <h2 class="h6 fw-semibold mb-3"><i class="bi bi-shop me-1 text-primary"></i> Add New Vendor</h2>
+            <form method="POST" action="{{ url_for('add_vendor') }}" class="vstack gap-2">
+                <div>
+                    <label class="form-label small fw-medium">Vendor Name *</label>
+                    <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g., Lumiere Floral Studio" required>
+                </div>
+                <div>
+                    <label class="form-label small fw-medium">Service Type *</label>
+                    <input type="text" name="service_type" list="serviceSuggestions" class="form-control form-control-sm" placeholder="e.g., Catering, Venue" required>
+                    <datalist id="serviceSuggestions">
+                        {% for c in categories %}
+                            <option value="{{ c.name }}">
+                        {% endfor %}
+                    </datalist>
+                </div>
+                <div>
+                    <label class="form-label small fw-medium">Assigned Event (Optional)</label>
+                    <select name="event_id" class="form-select form-select-sm">
+                        <option value="">-- General / Unassigned --</option>
+                        {% for ev in events %}
+                            <option value="{{ ev.id }}">{{ ev.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small fw-medium">Contact Details</label>
+                    <input type="text" name="contact" class="form-control form-control-sm" placeholder="Email or phone number">
+                </div>
+                <div>
+                    <label class="form-label small fw-medium">Agreed Cost ($)</label>
+                    <input type="number" name="agreed_cost" step="0.01" min="0" value="0" class="form-control form-control-sm">
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm mt-2">Add Vendor</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Vendors List -->
+    <div class="col-lg-8">
+        <div class="ee-card p-3 p-md-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h2 class="h6 fw-semibold mb-0">Registered Vendors ({{ vendors|length }})</h2>
+                <form method="GET" action="{{ url_for('vendors_view') }}" class="d-flex gap-2">
+                    <select name="event_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">All Events</option>
+                        <option value="general" {% if event_filter == 'general' %}selected{% endif %}>General / Unassigned</option>
+                        {% for ev in events %}
+                            <option value="{{ ev.id }}" {% if event_filter == ev.id|string %}selected{% endif %}>{{ ev.name }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Vendor</th>
+                            <th>Service Type</th>
+                            <th>Event</th>
+                            <th>Contact</th>
+                            <th class="text-end">Agreed Cost</th>
+                            <th class="text-end">Paid</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for v in vendors %}
+                            <tr>
+                                <td class="fw-semibold">{{ v.name }}</td>
+                                <td><span class="badge text-bg-light border">{{ v.service_type }}</span></td>
+                                <td>{{ v.event_name or 'General' }}</td>
+                                <td>{{ v.contact or '-' }}</td>
+                                <td class="text-end fw-medium">${{ "{:,.2f}".format(v.agreed_cost) }}</td>
+                                <td class="text-end text-success">${{ "{:,.2f}".format(v.total_paid) }}</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            data-bs-toggle="modal" data-bs-target="#editVendorModal{{ v.id }}">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form method="POST" action="{{ url_for('delete_vendor', vendor_id=v.id) }}" class="d-inline"
+                                          onsubmit="return confirm('Delete vendor {{ v.name }}?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+
+                            <!-- Edit Vendor Modal -->
+                            <div class="modal fade" id="editVendorModal{{ v.id }}" tabindex="-1" aria-hidden="true">
+                                <div class="modal-dialog modal-dialog-centered">
+                                    <div class="modal-content">
+                                        <form method="POST" action="{{ url_for('update_vendor', vendor_id=v.id) }}">
+                                            <div class="modal-header">
+                                                <h5 class="modal-title h6 fw-semibold">Edit Vendor</h5>
+                                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                            </div>
+                                            <div class="modal-body vstack gap-2">
+                                                <div>
+                                                    <label class="form-label small fw-medium">Name *</label>
+                                                    <input type="text" name="name" value="{{ v.name }}" class="form-control form-control-sm" required>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-medium">Service Type *</label>
+                                                    <input type="text" name="service_type" value="{{ v.service_type }}" class="form-control form-control-sm" required>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-medium">Event</label>
+                                                    <select name="event_id" class="form-select form-select-sm">
+                                                        <option value="">-- General / Unassigned --</option>
+                                                        {% for ev in events %}
+                                                            <option value="{{ ev.id }}" {% if v.event_id == ev.id %}selected{% endif %}>{{ ev.name }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-medium">Contact</label>
+                                                    <input type="text" name="contact" value="{{ v.contact }}" class="form-control form-control-sm">
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-medium">Agreed Cost ($)</label>
+                                                    <input type="number" name="agreed_cost" step="0.01" min="0" value="{{ v.agreed_cost }}" class="form-control form-control-sm">
+                                                </div>
+                                            </div>
+                                            <div class="modal-footer">
+                                                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                                                <button type="submit" class="btn btn-primary btn-sm">Save Vendor</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <tr><td colspan="7" class="text-center text-muted py-4">No vendors registered yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
